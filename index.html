@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>七年级历史上册 · 3D纵深历史脉络穿梭</title>
+<style>
+  :root {
+    --bg: #04070d;
+    --panel: rgba(10, 16, 28, 0.90);
+    --border: rgba(235, 185, 82, 0.36);
+    --gold: #ebb952;
+    --gold-b: #ffe59e;
+    --jade: #38d0c4;
+    --red: #e86248;
+    --blue: #5ca8ff;
+    --purple: #b88cff;
+    --cream: #f5eee2;
+    --muted: #a2aebf;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--cream);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    user-select: none; touch-action: none;
+  }
+
+  canvas#world {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab;
+  }
+  canvas#world.dragging { cursor: grabbing; }
+
+  .hud-top {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    z-index: 25;
+    background: linear-gradient(180deg, rgba(4,7,13,0.94) 0%, rgba(4,7,13,0.0) 100%);
+    pointer-events: none;
+  }
+  .hud-top > * { pointer-events: auto; }
+
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .seal {
+    width: 32px; height: 32px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--gold-b), var(--red));
+    color: #160e05; font-weight: 900; font-size: 15px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    box-shadow: 0 0 18px rgba(235,185,82,0.45);
+  }
+  .brand h1 { margin: 0; font-size: 14px; font-weight: 900; white-space: nowrap; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+  .strand-bar { display: flex; gap: 6px; overflow-x: auto; max-width: 68vw; scrollbar-width: none; }
+  .strand-bar::-webkit-scrollbar { display: none; }
+  .chip-btn {
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(10,16,28,0.82); color: var(--cream);
+    border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800;
+    cursor: pointer; white-space: nowrap; font-family: inherit; backdrop-filter: blur(8px);
+    transition: all 0.2s ease;
+  }
+  .chip-btn:hover { border-color: var(--gold); color: var(--gold-b); }
+  .chip-btn.active {
+    background: var(--c, var(--gold)); color: #0e0b05; border-color: transparent;
+    box-shadow: 0 0 16px var(--c, rgba(235,185,82,0.5));
+  }
+
+  /* 顶部动态脉络摘要条（随切换彻底改变内容） */
+  .mode-banner {
+    position: fixed; left: 16px; top: 68px; z-index: 20;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-left: 4px solid var(--mc, var(--gold));
+    border-radius: 12px; padding: 10px 14px; max-width: 440px;
+    backdrop-filter: blur(12px); pointer-events: none;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+  }
+  .mb-title { font-size: 13px; font-weight: 900; color: var(--mc, var(--gold-b)); }
+  .mb-chain { font-size: 12px; font-weight: 700; color: #fff4dd; margin-top: 4px; line-height: 1.45; }
+  .mb-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  /* 点击主卡片后：四周只展示教材小标题拆分的独立 3D 卡片 */
+  .orbit-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 32;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    perspective: 1400px;
+    background: radial-gradient(circle at 50% 50%, rgba(4,7,13,0.16) 0%, rgba(4,7,13,0.74) 100%);
+    opacity: 0;
+    transition: opacity 0.28s ease;
+  }
+  .orbit-overlay.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .orbit-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .orbit-stage {
+    position: relative;
+    width: min(96vw, 1340px);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    z-index: 2;
+    transform-style: preserve-3d;
+  }
+
+  /* 上方居中的主卡片 */
+  .orbit-center {
+    width: 100%;
+    max-width: 480px;
+    background: linear-gradient(155deg, rgba(22,32,54,0.97), rgba(8,13,24,0.99));
+    border: 2px solid var(--oc, var(--gold));
+    border-radius: 18px;
+    padding: 16px 24px;
+    box-shadow: 0 0 38px rgba(235,185,82,0.24), 0 22px 50px rgba(0,0,0,0.72);
+    text-align: center;
+    transform: translateY(-14px) scale(0.92);
+    opacity: 0;
+    transition: transform 0.34s cubic-bezier(0.22,1,0.36,1), opacity 0.25s ease;
+  }
+  .orbit-overlay.open .orbit-center {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  .oc-tag {
+    display: inline-block; padding: 3px 11px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; margin-bottom: 6px;
+  }
+  .oc-title { margin: 0; font-size: 24px; font-weight: 900; line-height: 1.25; color: #fff9ec; }
+  .oc-time { font-size: 13.5px; font-weight: 800; color: var(--oc, var(--gold-b)); margin-top: 4px; }
+  .oc-close {
+    margin-top: 10px; border: 1px solid rgba(255,255,255,0.24);
+    background: rgba(255,255,255,0.09); color: var(--cream);
+    border-radius: 999px; padding: 6px 18px; font-size: 13px; font-weight: 800;
+    cursor: pointer; font-family: inherit; transition: all 0.2s ease;
+  }
+  .oc-close:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
+  /* 线性横向排列的教材小标题卡片轨 */
+  .sat-row {
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+    gap: 18px;
+    padding: 8px 6px 6px;
+    overflow-x: auto;
+  }
+  .sat-row::before {
+    content: "";
+    position: absolute;
+    top: 32px;
+    left: 6%;
+    right: 6%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--oc, var(--gold)), transparent);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .sat-card {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 280px;
+    max-width: 440px;
+    max-height: 500px;
+    overflow-y: auto;
+    background: linear-gradient(155deg, rgba(16,24,42,0.96), rgba(7,11,20,0.98));
+    border: 1.5px solid var(--oc, rgba(235,185,82,0.45));
+    border-radius: 18px;
+    padding: 18px 20px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 18px 42px rgba(0,0,0,0.62);
+    transform: translateY(24px) scale(0.94);
+    opacity: 0;
+    transition: transform 0.38s cubic-bezier(0.22,1,0.36,1), opacity 0.3s ease, border-color 0.2s ease;
+  }
+  .orbit-overlay.open .sat-card {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .orbit-overlay.open .sat-card:nth-child(2) { transition-delay: 0.06s; }
+  .orbit-overlay.open .sat-card:nth-child(3) { transition-delay: 0.12s; }
+  .orbit-overlay.open .sat-card:nth-child(4) { transition-delay: 0.18s; }
+  .sat-card:hover { border-color: #ffe59e; transform: translateY(-4px) scale(1.01); }
+
+  .sat-step {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 900;
+    color: #0e0b05;
+    background: var(--oc, var(--gold));
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  .sat-card h4 {
+    margin: 0 0 10px;
+    font-size: 17.5px;
+    font-weight: 900;
+    color: #ffe59e;
+    line-height: 1.38;
+  }
+  .sat-card ul {
+    margin: 0;
+    padding-left: 19px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 15.5px;
+    line-height: 1.62;
+    color: #f2ebe0;
+  }
+
+  .hud-bottom {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px 14px; z-index: 25;
+    background: linear-gradient(0deg, rgba(4,7,13,0.96) 0%, rgba(4,7,13,0.5) 70%, rgba(4,7,13,0) 100%);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .slider-row { display: flex; align-items: center; gap: 10px; max-width: 1120px; width: 100%; margin: 0 auto; }
+  input[type="range"]#z-slider {
+    flex: 1; appearance: none; -webkit-appearance: none; height: 6px; border-radius: 999px;
+    background: linear-gradient(90deg, var(--jade), var(--gold), var(--red), var(--blue), var(--purple));
+    outline: none; cursor: pointer;
+  }
+  input[type="range"]#z-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff6e0; border: 3px solid var(--gold); box-shadow: 0 0 12px rgba(235,185,82,0.85);
+  }
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; max-width: 1120px; width: 100%; margin: 0 auto; gap: 8px; flex-wrap: wrap; }
+  .hint { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+
+  /* 顶栏右侧分组胶囊 + 功能按钮 */
+  .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 72vw; }
+  .top-right::-webkit-scrollbar { display: none; }
+  .strand-bar {
+    display: flex; gap: 4px; padding: 3px; border-radius: 999px;
+    background: rgba(12,18,32,0.82); border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(10px); flex-shrink: 0;
+  }
+  .strand-bar .chip-btn { border: none; background: transparent; padding: 5px 11px; }
+  .strand-bar .chip-btn.active { background: var(--c, var(--gold)); color: #120d05; }
+  .util-bar { display: flex; gap: 5px; flex-shrink: 0; }
+  .util-btn {
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(12,18,32,0.82);
+    color: var(--cream); border-radius: 999px; padding: 6px 11px; font-size: 12px;
+    font-weight: 800; cursor: pointer; white-space: nowrap; font-family: inherit;
+    backdrop-filter: blur(10px); transition: all 0.2s ease;
+  }
+  .util-btn:hover { border-color: var(--gold); color: var(--gold-b); }
+  .util-btn.active { border-color: var(--gold); background: rgba(235,185,82,0.22); color: var(--gold-b); box-shadow: 0 0 12px rgba(235,185,82,0.28); }
+
+  /* 左右浮动圆形翻页箭头 */
+  .side-arrow {
+    position: fixed; top: 53%; transform: translateY(-50%); z-index: 22;
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.22); background: rgba(12,18,32,0.72);
+    color: #fff6e0; font-size: 22px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(8px); transition: all 0.2s ease;
+  }
+  .side-arrow:hover { border-color: var(--gold); background: rgba(235,185,82,0.24); color: var(--gold-b); }
+  .side-arrow.left { left: 18px; }
+  .side-arrow.right { right: 18px; }
+
+  /* 底部精细朝代直达条 */
+  .era-bar { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; align-items: center; flex: 1; }
+  .era-bar::-webkit-scrollbar { display: none; }
+  .era-btn {
+    border: 1px solid rgba(255,255,255,0.16); background: rgba(12,18,32,0.82);
+    color: #e6dfd3; border-radius: 999px; padding: 5px 10px; font-size: 11.5px;
+    font-weight: 800; cursor: pointer; white-space: nowrap; font-family: inherit;
+    transition: all 0.18s ease; flex-shrink: 0;
+  }
+  .era-btn:hover { border-color: var(--gold); color: var(--gold-b); }
+  .era-btn.active { border-color: var(--gold); background: rgba(235,185,82,0.28); color: var(--gold-b); box-shadow: 0 0 12px rgba(235,185,82,0.32); }
+
+  /* 搜索与总表弹层 */
+  .modal-ov {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(4,7,13,0.82); backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-ov.open { display: flex; }
+  .modal-box {
+    width: min(94vw, 760px); max-height: 82vh;
+    background: linear-gradient(160deg, rgba(16,24,42,0.97), rgba(8,12,22,0.99));
+    border: 1px solid var(--border); border-radius: 20px; padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 26px 68px rgba(0,0,0,0.75);
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .modal-head h3 { margin: 0; font-size: 17px; color: var(--gold-b); }
+  .search-input {
+    width: 100%; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.06); color: #fff8ea; padding: 10px 14px;
+    font-size: 14px; outline: none; font-family: inherit;
+  }
+  .search-input:focus { border-color: var(--gold); }
+  .modal-list { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+  .modal-item {
+    border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04);
+    border-radius: 12px; padding: 10px 13px; text-align: left; cursor: pointer;
+    color: var(--cream); font-family: inherit; transition: all 0.16s ease;
+  }
+  .modal-item:hover { border-color: var(--gold); background: rgba(235,185,82,0.14); transform: translateX(3px); }
+  .mi-top { display: flex; justify-content: space-between; font-size: 11px; color: var(--gold); font-weight: 800; margin-bottom: 3px; }
+  .mi-title { font-size: 14.5px; font-weight: 900; color: #fff8ea; }
+  .mi-sub { font-size: 12px; color: #bfc7d4; margin-top: 2px; line-height: 1.45; }
+
+  /* ── 升级样式：关联跳转 · 并立提示 · 安全留白与滑轨渐变 ── */
+  .oc-actions { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .oc-actions .oc-close { margin-top: 0; }
+
+  /* 关联跳转条 */
+  .related-bar {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
+    margin-top: 12px; max-width: 1180px; width: 100%;
+    padding: 8px 12px; border-radius: 14px;
+    background: rgba(10,16,28,0.68); border: 1px solid rgba(255,255,255,0.1);
+  }
+  .related-bar:empty { display: none; }
+  .rel-label { font-size: 12px; font-weight: 800; color: var(--muted); margin-right: 2px; }
+  .rel-chip {
+    border: 1px solid rgba(235,185,82,0.38); background: rgba(235,185,82,0.12);
+    color: #ffe8ad; border-radius: 999px; padding: 5px 12px; font-size: 12px;
+    font-weight: 800; cursor: pointer; font-family: inherit; transition: all 0.18s ease;
+  }
+  .rel-chip:hover {
+    border-color: var(--gold-b); background: rgba(235,185,82,0.28); transform: translateY(-1px);
+  }
+
+  /* 底部安全留白 + 横向滑轨渐变提示 */
+  .hud-bottom {
+    padding-bottom: max(20px, calc(12px + env(safe-area-inset-bottom, 0px)));
+  }
+  .era-wrap {
+    position: relative; flex: 1; min-width: 0; display: flex; align-items: center;
+  }
+  .era-wrap::before, .era-wrap::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 22px; pointer-events: none; z-index: 2;
+    opacity: 0; transition: opacity 0.2s ease;
+  }
+  .era-wrap::before { left: 0; background: linear-gradient(90deg, rgba(6,10,18,0.92), rgba(6,10,18,0)); }
+  .era-wrap::after { right: 0; background: linear-gradient(270deg, rgba(6,10,18,0.92), rgba(6,10,18,0)); }
+  .era-wrap.fade-left::before { opacity: 1; }
+  .era-wrap.fade-right::after { opacity: 1; }
+  .era-btn.parallel-pill {
+    border-style: dashed; border-color: rgba(56,208,196,0.48);
+  }
+  .era-btn.parallel-pill.active {
+    border-style: solid; border-color: var(--jade); background: rgba(56,208,196,0.24); color: #bff7f0;
+  }
+
+  /* 小卡片横向滚轨提示 */
+  .sat-row-wrap {
+    position: relative; width: 100%; max-width: 1220px; display: flex; justify-content: center;
+  }
+  .sat-scroll-hint {
+    display: none; font-size: 11.5px; color: var(--muted); text-align: center; margin-top: 6px;
+  }
+  .sat-row-wrap.has-overflow + .sat-scroll-hint { display: block; }
+
+  /* 轻提示条（仅用于全屏不支持时提示，不用于朝代切歌） */
+  .sys-hint {
+    position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 80;
+    background: rgba(12,18,32,0.94); border: 1px solid var(--gold); color: var(--gold-b);
+    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.55); pointer-events: none;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .sys-hint.show { opacity: 1; }
+
+  @media (max-width: 780px) {
+    .top-right { max-width: 100%; }
+    .side-arrow { width: 36px; height: 36px; font-size: 18px; }
+    .side-arrow.left { left: 6px; }
+    .side-arrow.right { right: 6px; }
+  }
+
+  @media (max-width: 780px) {
+    .hud-top { flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+    .strand-bar { max-width: 100%; }
+    .mode-banner { display: none; }
+    .hint { display: none; }
+    .orbit-stage { max-height: 86vh; overflow-y: auto; justify-content: flex-start; padding: 14px 0; }
+    .sat-row { flex-direction: column; align-items: stretch; }
+    .sat-row::before { display: none; }
+    .sat-card { max-width: 100%; min-width: 0; }
+    .hud-bottom { padding-bottom: max(26px, calc(18px + env(safe-area-inset-bottom, 0px))); }
+    .related-bar { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="world"></canvas>
+<div class="sys-hint" id="sys-hint"></div>
+
+<header class="hud-top">
+  <div class="brand">
+    <div class="seal">脉</div>
+    <div>
+      <h1>七年级历史上册 · 3D历史脉络穿梭</h1>
+      <small>横轴时间线 + 3D 弧形景深（左右滑动/滚轮浏览 · 点击展开小标题）</small>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="strand-bar" id="strand-bar">
+      <button class="chip-btn active" data-strand="all" style="--c:#ebb952">完整时间轴</button>
+      <button class="chip-btn" data-strand="power" style="--c:#ebb952">① 政治</button>
+      <button class="chip-btn" data-strand="econ" style="--c:#38d0c4">② 经济</button>
+      <button class="chip-btn" data-strand="mind" style="--c:#b88cff">③ 思想文化科技</button>
+    </div>
+    <div class="util-bar">
+      <button class="util-btn" id="btn-music" title="切换古风背景音乐">♫ 音乐</button>
+      <button class="util-btn active" id="btn-sfx" title="切换交互音效">🔊 音效</button>
+      <button class="util-btn" id="btn-search" title="搜索知识点">🔍 搜索</button>
+      <button class="util-btn" id="btn-table" title="查看全部时间总表">☰ 总表</button>
+      <button class="util-btn" id="btn-fullscreen" title="进入或退出全屏">⛶ 全屏</button>
+    </div>
+  </div>
+</header>
+
+<aside class="mode-banner" id="mode-banner">
+  <div class="mb-title" id="mb-title">⏳ 完整时间轴（按年代顺序 · 共 27 个节点）</div>
+  <div class="mb-chain" id="mb-chain">约170万年前 → 前2070年 → 前221年 → 公元220年 → 589年</div>
+  <div class="mb-sub" id="mb-sub">左右拖拽/滚轮/方向键横向推进；点两侧卡片拉到正中，再点正中卡片展开教材小标题</div>
+</aside>
+
+<div class="orbit-overlay" id="inspector">
+  <svg class="orbit-lines" id="orbit-lines" viewBox="0 0 1000 600" preserveAspectRatio="none"></svg>
+  <div class="orbit-stage" id="orbit-stage">
+    <div class="orbit-center" id="orbit-center">
+      <span class="oc-tag" id="ins-tag">维度</span>
+      <h2 class="oc-title" id="ins-title">节点标题</h2>
+      <div class="oc-time"><span id="ins-meta">年代</span><span class="oc-parallel" id="ins-parallel" style="display:none;"></span></div>
+      <div class="oc-actions">
+        <button class="oc-close" id="ins-close" type="button">✕ 收起小标题卡片</button>
+      </div>
+    </div>
+    <div class="sat-row-wrap" id="sat-row-wrap">
+      <div class="sat-row" id="sat-row"></div>
+    </div>
+    <div class="sat-scroll-hint" id="sat-scroll-hint">← 左右滑动查看全部教材小标题 →</div>
+    <div class="related-bar" id="related-bar"></div>
+  </div>
+</div>
+
+<!-- 左右翻页圆形箭头 -->
+<button class="side-arrow left" id="arrow-prev" aria-label="上一张">‹</button>
+<button class="side-arrow right" id="arrow-next" aria-label="下一张">›</button>
+
+<!-- 搜索弹层 -->
+<div class="modal-ov" id="search-modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>🔍 搜索历史脉络与教材小标题</h3>
+      <button class="close-btn" id="search-close">✕</button>
+    </div>
+    <input class="search-input" id="search-input" type="text" placeholder="输入关键词，如：宋齐梁陈、郡守、灌钢法、推恩令、祖冲之…">
+    <div class="modal-list" id="search-results"></div>
+  </div>
+</div>
+
+<!-- 总表弹层 -->
+<div class="modal-ov" id="table-modal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>☰ 全书时间轴总表（按年代顺序）</h3>
+      <button class="close-btn" id="table-close">✕</button>
+    </div>
+    <div class="modal-list" id="table-list"></div>
+  </div>
+</div>
+
+<footer class="hud-bottom">
+  <div class="slider-row">
+    <span style="font-size:11px; color:var(--jade); font-weight:800;" id="sl-start">起点</span>
+    <input type="range" id="z-slider" min="0" max="1000" value="0">
+    <span style="font-size:11px; color:var(--purple); font-weight:800;" id="sl-end">终点</span>
+  </div>
+  <div class="ctrl-row" style="flex-wrap:nowrap;">
+    <div class="era-wrap" id="era-wrap">
+      <div class="era-bar" id="era-bar">
+        <button class="era-btn" data-era-node="tools">史前</button>
+        <button class="era-btn" data-era-node="shixi">夏</button>
+        <button class="era-btn" data-era-node="shang">商</button>
+        <button class="era-btn" data-era-node="fenfeng">西周</button>
+        <button class="era-btn" data-era-node="huaxia">春秋</button>
+        <button class="era-btn" data-era-node="shangyang">战国</button>
+        <button class="era-btn" data-era-node="qin">秦</button>
+        <button class="era-btn" data-era-node="hanwu">西汉</button>
+        <button class="era-btn" data-era-node="guangwu">东汉</button>
+        <button class="era-btn" data-era-node="three">三国</button>
+        <button class="era-btn" data-era-node="xijin">西晋</button>
+        <button class="era-btn parallel-pill" data-era-node="dongjin" title="与北朝并行演进">东晋南朝 ‖</button>
+        <button class="era-btn parallel-pill" data-era-node="xiaowen" title="与东晋/南朝并行演进">北朝交融 ‖</button>
+        <button class="era-btn" data-era-node="scicult">589统一</button>
+      </div>
+    </div>
+    <button class="util-btn" id="btn-cruise" style="flex-shrink:0;">▶ 自动推进</button>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // ── 6 种模式元数据 ──
+  const MODES = {
+    all: {
+      name: '完整时间轴 · 距今约170万年—589年',
+      chain: '古人类 → 农耕定居 → 早期国家 → 夏商周 → 春秋战国 → 秦汉大一统 → 三国两晋南北朝 → 589年重归统一',
+      sub: '按时间先后左右滑动大卡片，点击正中大卡片展开教材小标题卡片',
+      color: '#ebb952', rgb: '235,185,82', start: '远古起点', end: '589年交融'
+    },
+    power: {
+      name: '① 政治演进走廊（制度 · 兴亡 · 民族）',
+      chain: '禅让 → 夏(世袭) → 商(迁殷) → 西周分封 → 商鞅变法/秦郡县 → 秦亡汉兴 → 推恩令 → 光武/黄巾 → 三国西晋 → 东晋南朝政治 → 北朝政治与交融',
+      sub: '回答核心问题：权力如何集中？王朝为何兴亡？多元一体如何形成？',
+      color: '#ebb952', rgb: '235,185,82', start: '约前2070年', end: '577年'
+    },
+    econ: {
+      name: '② 经济演进走廊（工具 · 水利 · 格局）',
+      chain: '打制石器/用火 → 南稻北粟定居 → 铁犁牛耕(出现→推广) → 耧车/盐铁官营/水排 → 丝路商贸 → 江南开发',
+      sub: '回答核心问题：生产力如何跃迁？经济重心为何开始南移？',
+      color: '#38d0c4', rgb: '56,208,196', start: '约170万年前', end: '东晋南朝'
+    },
+    mind: {
+      name: '③ 思想文化科技走廊',
+      chain: '甲骨青铜 → 百家争鸣 → 焚书坑儒→尊崇儒术 → 蔡伦改纸/《史记》/医学 → 《齐民要术》/圆周率/石窟',
+      sub: '回答核心问题：中国人如何思考世界？留下了哪些辉煌科技与艺术？',
+      color: '#b88cff', rgb: '184,140,255', start: '商朝', end: '南北朝'
+    }
+  };
+
+  // ── 完整干货节点（绝不只写标题或第几课！） ──
+  const NODES = [
+    // 权力制度（5站）
+    { id: 'shanrang', strand: 'power', step: 0, allZ: 1400, role: '权力起点', time: '约5300—4000年前',
+      title: '早期国家与禅让制',
+      summary: '私有制、阶级和国家产生（良渚古城、陶寺古城）。联盟首领按“贤德”推举，不传子。',
+      nextLabel: '→ 启继承父位，公天下变家天下',
+      why: '随着农业剩余产品出现，社会分化加剧，公共事务与战争需要强有力的组织者。',
+      note: '良渚玉琮、玉璧用于祭祀，玉钺象征军事指挥权。' },
+    { id: 'shixi', strand: 'power', step: 1, allZ: 2800, role: '制度质变', time: '约前2070年',
+      title: '夏朝：世袭制取代禅让制',
+      summary: '禹建夏朝后启继承父位，“公天下”变为“家天下”，血缘世袭开启王朝更替。',
+      nextLabel: '→ 西周扩大为等级分封制',
+      why: '家族势力与私有观念成熟，统治权不再让渡给外族贤者。',
+      note: '二里头遗址反映了夏王朝的宫殿群与阶级分化。' },
+    { id: 'shang', strand: 'power', step: 97, allZ: 3150, role: '殷商王朝', time: '约前1600—前1046年',
+      title: '商朝的建立与盘庚迁殷',
+      summary: '约前1600年汤灭夏建商（定都亳）；盘庚迁殷后政局稳定，故称“殷商”；末代商纣王残暴亡于牧野之战。',
+      nextLabel: '→ 前1046年周武王伐纣建西周',
+      why: '早期王朝多次迁都避患，盘庚迁殷奠定了数百年统治基础，殷墟与甲骨文印证了这一辉煌时代。',
+      note: '注意区分：汤建商定都“亳”，盘庚迁都到“殷”。' },
+    { id: 'fenfeng', strand: 'power', step: 2, allZ: 4200, role: '地方分权', time: '前1046年',
+      title: '西周分封制与礼乐秩序',
+      summary: '按血缘与功劳分封宗亲功臣（天子→诸侯→卿大夫→士），诸侯须进贡并服从调兵。',
+      nextLabel: '→ 诸侯独立性过大，礼崩乐坏',
+      why: '西周疆域骤然扩大，在交通不便的年代只能依靠血缘宗族间接统治地方。',
+      note: '消极影响：诸侯独立性强，直接埋下春秋战国割据隐患。' },
+    { id: 'qin', strand: 'power', step: 3, allZ: 6800, role: '中央集权', time: '前221年',
+      title: '秦朝：三公九卿与郡县制',
+      summary: '丞相行政、太尉军事、御史大夫监察；郡守县令由皇帝直接任免，严禁世袭。',
+      nextLabel: '→ 汉武帝用推恩令根治封国隐患',
+      why: '吸取分封割据教训，将商鞅的县制推广全国，权力高度集中于中央。',
+      note: '郡县制开创了此后我国历代王朝地方行政的基本模式。' },
+    { id: 'hanwu', strand: 'power', step: 4, allZ: 8800, role: '制度完善', time: '前141—前87年',
+      title: '汉武帝：推恩令与刺史制度',
+      summary: '采纳主父偃建议，封地分给诸子作侯国划归临近郡；设刺史监视地方豪强与官员。',
+      nextLabel: '→ 东汉后演变为豪强/门阀格局',
+      why: '汉初郡国并行酿成“七国之乱”，必须用和平分割方式彻底消除王国威胁。',
+      note: '推恩令针对诸侯王；迁豪强至京师和设刺史针对地方豪强。' },
+
+    // 经济工具（5站）
+    { id: 'tools', strand: 'econ', step: 0, allZ: 800, role: '生存起点', time: '约170万—3万年前',
+      title: '打制石器与使用火',
+      summary: '制作工具是人与动物根本区别。北京人“已经会使用火”，山顶洞人会磨光钻孔。',
+      nextLabel: '→ 发展出磨制石器与原始农耕',
+      why: '掌握火与工具大幅提高了御寒、熟食和防御野兽的生存能力。',
+      note: '郧县人在湖北郧阳；山顶洞人“可能”已经知道人工取火。' },
+    { id: 'farm', strand: 'econ', step: 1, allZ: 2100, role: '定居革命', time: '约1万—4400年前',
+      title: '南稻北粟与定居聚落',
+      summary: '河姆渡（长江·水稻/干栏式/骨耜）与半坡（黄河·粟黍/半地穴/彩陶）因地制宜。',
+      nextLabel: '→ 剩余粮食促成贫富分化与工具升级',
+      why: '南北气候差异塑造了不同的农作物与建筑形态，定居让人口与文明快速累积。',
+      note: '河姆渡代表器物是骨哨与双鸟纹象牙雕刻器，不混入龙山黑陶。' },
+    { id: 'iron', strand: 'econ', step: 2, allZ: 4900, role: '核心引擎', time: '春秋后期—战国',
+      title: '铁犁牛耕（出现→推广）',
+      summary: '春秋后期“出现”，战国“进一步推广”。深耕细作开辟大量私田，瓦解旧土地制度。',
+      nextLabel: '→ 直接引爆商鞅变法与百家争鸣',
+      why: '工具革命是历史前进的根本动力，牛力+铁器使生产效率出现质的飞跃。',
+      note: '战国时期配合兴修了岷江都江堰（防洪、灌溉、水运）。' },
+    { id: 'haneco', strand: 'econ', step: 3, allZ: 9500, role: '汉代革新', time: '西汉—东汉',
+      title: '耧车、盐铁官营与水排',
+      summary: '西汉发明播种工具耧车、实行盐铁官营五铢钱；东汉发明水排（水力鼓风冶铁）和青瓷。',
+      nextLabel: '→ 先进生产技术随后被带往江南',
+      why: '大一统国家集中财力与工匠智慧，推动农业与冶铁技术迈向高峰。',
+      note: '注意区分：耧车属西汉汉武帝时期；水排属东汉时期。' },
+    { id: 'dongjin', strand: 'power', step: 98, allZ: 11900, role: '东晋南朝政治（上）', time: '317—420年', parallel: '与北朝前期（十六国）并立',
+      title: '东晋的兴亡',
+      summary: '316西晋亡后，317司马睿定都建康重建晋朝；“王与马，共天下”门阀政治，祖逖北伐，383淝水之战退前秦。',
+      nextLabel: '→ 420年东晋灭亡，南方进入南朝（宋齐梁陈）',
+      why: '北方士族与南方大族共同扶持司马睿南迁偏安，形成皇权与士族共治格局。',
+      note: '东晋都城叫“建康”（今南京），不是“洛阳”；与北方的十六国长期并存。' },
+    { id: 'south', strand: 'econ', step: 4, allZ: 12200, role: '格局转折', time: '东晋南朝', parallel: '东晋南朝·与北朝并立',
+      title: '江南地区的开发',
+      summary: '孙吴初步开发，东晋后期迅速发展。北人南迁带去劳动力与技术（最重要原因），推广育秧移栽、双季稻与灌钢法。',
+      nextLabel: '→ 为经济重心南移“奠定基础”',
+      why: '中原人口与技术南流叠加江南温暖湿润的自然条件，彻底改变南方荒凉面貌。',
+      note: '易错点：魏晋南北朝只是“奠定基础”，完成南移在南宋。' },
+
+    // 变革兴亡（4站）
+    { id: 'shangyang', strand: 'cycle', step: 0, allZ: 5800, role: '顺势而强', time: '前356 / 前256年',
+      title: '商鞅变法与都江堰',
+      summary: '废旧土制确立封建土地私有制、推行县制、奖励军功耕织；修都江堰造“天府之国”。',
+      nextLabel: '→ 秦国实力碾压六国，终结战国',
+      why: '顺应了生产力发展和封建转型的历史潮流，改革最彻底、成效最显著。',
+      note: '2024秋版教材明确称李冰为“蜀郡郡守”（非太守）。' },
+    { id: 'qinfall', strand: 'cycle', step: 1, allZ: 7600, role: '速亡→休养', time: '前209—前141年',
+      title: '秦暴政速亡 → 文景之治',
+      summary: '苛政引发前209大泽乡起义（张楚），秦仅存14—15年。汉初道家无为，十五税一→三十税一。',
+      nextLabel: '→ 国库充盈支撑汉武帝大一统',
+      why: '“得民心者得天下”：秦亡于滥用民力，汉兴于轻徭薄赋、与民休息。',
+      note: '楚汉之争（前206—前202）是争夺帝位，非农民起义。' },
+    { id: 'guangwu', strand: 'cycle', step: 2, allZ: 10200, role: '中兴→失控', time: '25—184年',
+      title: '光武中兴 → 黄巾起义',
+      summary: '刘秀释放奴婢、减轻田租、合并郡县；中后期外戚宦官交替专权，184年张角领导黄巾起义。',
+      nextLabel: '→ 东汉名存实亡，群雄割据',
+      why: '继位皇帝年幼造成母后外戚与宦官循环夺权，加之豪强扩张激化社会矛盾。',
+      note: '2024秋版教材写光武帝“减轻田租”，未将“三十税一”写给刘秀。' },
+    { id: 'three', strand: 'cycle', step: 3, allZ: 11350, role: '三足鼎立', time: '200—263年',
+      title: '三国鼎立局面的形成',
+      summary: '官渡之战(200)与赤壁之战(208)奠定格局；魏(220洛阳)、蜀(221成都)、吴(222/229建业)三分天下并各自发展。',
+      nextLabel: '→ 263年魏灭蜀，西晋短暂统一',
+      why: '东汉末年军阀割据兼并，赤壁之战后三大势力势均力敌。',
+      note: '建立顺序：魏→蜀→吴；孙吴都城叫“建业”，230年卫温到达夷洲（台湾）。' },
+    { id: 'xijin', strand: 'cycle', step: 4, allZ: 11650, role: '短暂统一与速亡', time: '266—316年',
+      title: '西晋的短暂统一与速亡',
+      summary: '263魏灭蜀、266司马炎建西晋(洛阳)、280灭吴统一；晋惠帝“八王之乱”后国力耗尽，316年被内迁匈奴人灭亡。',
+      nextLabel: '→ 触发第一次大规模人口南迁与北方大交融',
+      why: '西晋大封同姓诸王加统治集团奢靡腐朽，耗尽国力并引发各族反晋。',
+      note: '灭亡顺序：蜀(263)→魏(266)→吴(280)；统一全国仅36年。' },
+
+    // 民族交融（4站）
+    { id: 'yanhuang', strand: 'merge', step: 0, allZ: 1700, role: '族源雏形', time: '远古传说',
+      title: '炎黄联盟与华夏族形成',
+      summary: '阪泉之战炎帝归顺黄帝，涿鹿之战大败蚩尤，各族长期错居杂处交融形成华夏族。',
+      nextLabel: '→ 春秋时期上升为华夏认同观念',
+      why: '部落冲突与联合推动血缘与文化边界不断扩大。',
+      note: '炎帝和黄帝被后人尊崇为中华民族“人文初祖”。' },
+    { id: 'huaxia', strand: 'merge', step: 1, allZ: 5100, role: '认同扩大', time: '前770—前476年',
+      title: '春秋争霸催生华夏认同',
+      summary: '齐桓公以“尊王攘夷”称霸，争霸战争实现局部统一并加速中原与周边民族交融。',
+      nextLabel: '→ 秦汉形成大一统多民族疆域',
+      why: '频繁的军事、政治与商业往来使“戎狄蛮夷”逐渐融入华夏文化圈。',
+      note: '齐桓公任用的改革家是管仲。' },
+    { id: 'silk', strand: 'merge', step: 2, allZ: 9300, role: '陆海联通', time: '前138—123年',
+      title: '漠北战役、丝路与西域都护',
+      summary: '前119卫霍破匈奴；张骞通西域开通陆海丝路；前60汉宣帝设西域都护府（西域归中央）。',
+      nextLabel: '→ 东西物产、技术与佛教广泛交流',
+      why: '解除北方匈奴威胁并建立稳定行政管理，才能维持横跨欧亚非的商贸动脉。',
+      note: '张骞通西域在汉武帝时期；设西域都护府在汉宣帝时期。' },
+    { id: 'nanchao', strand: 'power', step: 99, allZ: 12600, role: '东晋南朝政治（下）', time: '420—589年', parallel: '与北朝并立',
+      title: '南朝的政治（宋齐梁陈）',
+      summary: '420年东晋灭亡后，南方依次历经宋、齐、梁、陈四个王朝，均定都建康；宋疆域最大，梁后期建康失守。',
+      nextLabel: '→ 南朝转弱，北方由北周灭北齐走向统一',
+      why: '将领夺权与政变频繁，使南朝四朝更替迅速，却都延续了江南开发与建康繁华。',
+      note: '易错点：顺序是宋→齐→梁→陈（不是宋→梁→齐→陈）；都城均叫“建康”。' },
+    { id: 'xiaowen', strand: 'merge', step: 3, allZ: 13000, role: '深度交融', time: '东汉—577年', parallel: '与东晋/南朝并立',
+      title: '北朝：五胡内迁与孝文帝改革',
+      summary: '匈奴、鲜卑、羯、氐、羌内迁；439北魏统一北方；494迁都洛阳（说汉语、穿汉服、改汉姓、联汉姻）。',
+      nextLabel: '→ 打破胡汉隔阂，577北周灭北齐奠基隋唐',
+      why: '统治者主动学习汉族先进文化以巩固统治，顺应了北方民族大交融的历史趋势。',
+      note: '383年淝水之战后前秦瓦解，北方再次陷入分裂直至439年。' },
+
+    // 思想科技（5站）
+    { id: 'jiagu', strand: 'mind', step: 0, allZ: 3400, role: '信史开端', time: '商周时期',
+      title: '甲骨文、金文与青铜礼器',
+      summary: '商朝甲骨文（1899王懿荣发现）开启有文字可考历史；司母戊鼎、何尊“宅兹中国”。',
+      nextLabel: '→ 文字成熟为百家争鸣准备载体',
+      why: '国家机器运转与祭祀记录催生了系统文字与青铜礼乐体系。',
+      note: '《诗经》记前776年日食，《春秋》记前613年哈雷彗星。' },
+    { id: 'baijia', strand: 'mind', step: 1, allZ: 5500, role: '思想爆发', time: '春秋战国',
+      title: '百家争鸣（四大核心学派）',
+      summary: '儒家(仁/仁政/礼治)、道家(道/无为)、墨家(兼爱非攻)、法家(法治与中央集权)。',
+      nextLabel: '→ 法家落地于秦，儒家主导于汉',
+      why: '铁犁牛耕带来社会大剧变，知识分子私学兴起，竞相为统治者提供治国方案。',
+      note: '《论语》由孔子弟子及再传弟子整理，非孔子亲笔自著。' },
+    { id: 'ideology', strand: 'mind', step: 2, allZ: 8200, role: '思想统一', time: '秦朝—汉武帝',
+      title: '焚书坑儒 → 尊崇儒术',
+      summary: '从秦朝粗暴压制转向汉武帝采纳董仲舒建议，长安兴办太学（教材五经），儒学居主导。',
+      nextLabel: '→ 典籍传播倒逼书写材料革命',
+      why: '两者方式和结果相反，但根本目的完全一致：加强思想控制，巩固大一统。',
+      note: '五经为《诗》《书》《礼》《易》《春秋》。' },
+    { id: 'papermind', strand: 'mind', step: 3, allZ: 10600, role: '科技高峰', time: '秦汉时期',
+      title: '蔡伦改纸、《史记》与医学',
+      summary: '西汉造纸、东汉蔡伦改进；司马迁《史记》(纪传体通史)；张仲景(医圣)与华佗(麻沸散)。',
+      nextLabel: '→ 奠定中华典籍与科技传承基石',
+      why: '纸张原料易找、成本低廉，彻底替代昂贵帛书与笨重竹简，加速文化普及。',
+      note: '《氾胜之书》在2024秋版教材中断代为“秦汉时期”。' },
+    { id: 'scicult', strand: 'mind', step: 4, allZ: 13600, role: '艺术结晶', time: '三国两晋南北朝', parallel: '南北朝并立→589统一',
+      title: '《齐民要术》、圆周率与石窟',
+      summary: '贾思勰《齐民要术》(最早完整农书)；祖冲之圆周率第7位、《缀术》；王羲之、顾恺之、云冈/龙门石窟。',
+      nextLabel: '→ 承前启后，孕育隋唐文化盛世',
+      why: '民族交融、佛教传播与江南开发交汇，激发了农学、数学、书画和雕刻的爆发。',
+      note: '北魏郦道元《水经注》是综合性地理学著作。' }
+  ];
+
+  // 跨课因果连线
+  const EDGES = [
+    ['tools', 'farm', '工具进化催生定居农耕'],
+    ['farm', 'shanrang', '剩余产品引发分化与国家'],
+    ['farm', 'iron', '农耕经验持续跃迁'],
+    ['iron', 'shangyang', '私田开辟逼出商鞅变法'],
+    ['iron', 'baijia', '大变革引爆思想争鸣'],
+    ['iron', 'huaxia', '兼并争霸加速华夏认同'],
+    ['shanrang', 'shixi', '公天下转为家天下'],
+    ['shixi', 'shang', '夏桀暴政亡于汤建商'],
+    ['shang', 'fenfeng', '商纣残暴亡于武王伐纣'],
+    ['fenfeng', 'huaxia', '诸侯割据与礼崩乐坏'],
+    ['shangyang', 'qin', '县制与强兵助秦统一'],
+    ['qin', 'qinfall', '法家严酷导致速亡'],
+    ['qin', 'hanwu', '继承郡县并修正封国弊端'],
+    ['qin', 'ideology', '思想控权延续并转向'],
+    ['qinfall', 'hanwu', '休养生息积蓄鼎盛国力'],
+    ['hanwu', 'silk', '鼎盛国力支撑北击与丝路'],
+    ['hanwu', 'haneco', '中央集权推行盐铁官营'],
+    ['haneco', 'south', '先进技术随移民传向江南'],
+    ['yanhuang', 'huaxia', '族源雏形演化为华夏认同'],
+    ['huaxia', 'silk', '统一王朝开启大范围交融'],
+    ['silk', 'papermind', '丝绸之路传入佛教文化'],
+    ['silk', 'xiaowen', '多元交流延续至南北朝'],
+    ['guangwu', 'three', '黄巾起义后东汉名存实亡'],
+    ['three', 'xijin', '263年魏灭蜀后266年西晋建立'],
+    ['xijin', 'dongjin', '316年西晋亡，317年司马睿南迁建东晋'],
+    ['dongjin', 'nanchao', '420年东晋灭亡进入宋齐梁陈'],
+    ['xijin', 'south', '八王之乱与西晋亡触发大规模南迁'],
+    ['south', 'nanchao', '东晋灭亡后南方进入宋齐梁陈'],
+    ['nanchao', 'xiaowen', '南北对峙直至577北周灭北齐'],
+    ['xijin', 'xiaowen', '西晋崩溃后北方进入大交融'],
+    ['jiagu', 'baijia', '成熟文字支撑学说传承'],
+    ['baijia', 'ideology', '诸子提供大一统思想库'],
+    ['ideology', 'papermind', '太学与儒学扩大典籍需求'],
+    ['papermind', 'scicult', '科技文化传统承前启后'],
+    ['south', 'scicult', '江南开发支撑艺术繁荣']
+  ];
+
+  // 统一归入三大维度：①政治(power) ②经济(econ) ③思想文化科技(mind)
+  NODES.forEach(n => {
+    if (n.strand === 'cycle' || n.strand === 'merge') {
+      n.strand = (n.id === 'silk') ? 'econ' : 'power';
+    }
+    n.color = MODES[n.strand].color;
+    n.rgb = MODES[n.strand].rgb;
+  });
+  ['power', 'econ', 'mind'].forEach(s => {
+    NODES.filter(n => n.strand === s)
+      .sort((a, b) => a.allZ - b.allZ)
+      .forEach((n, idx) => { n.step = idx; });
+  });
+
+  const nodeMap = {};
+  NODES.forEach(n => {
+    n.causes = []; n.effects = [];
+    n.x = 0; n.y = 0; n.z = n.allZ;
+    n.tx = 0; n.ty = 0; n.tz = n.allZ;
+    n.color = MODES[n.strand].color;
+    n.rgb = MODES[n.strand].rgb;
+    nodeMap[n.id] = n;
+  });
+  EDGES.forEach(([a, b, label]) => {
+    if (nodeMap[a] && nodeMap[b]) {
+      nodeMap[a].effects.push({ id: b, label });
+      nodeMap[b].causes.push({ id: a, label });
+    }
+  });
+
+  // ── 横轴时间线 + 真实 3D 纵深引擎（CoverFlow 弧形景深长廊） ──
+  let activeMode = 'all';
+  let visibleOrdered = [];
+  let focusPos = 0;      // 当前水平聚焦索引（浮点平滑插值）
+  let targetFocus = 0;   // 目标水平聚焦索引
+  let selectedId = null, hoveredNode = null, cruising = false, pulse = 0;
+  let yaw = 0, pitch = -0.02, targetYaw = 0, targetPitch = -0.02;
+
+  function applyLayout(mode, resetCamera = true) {
+    activeMode = mode;
+    const meta = MODES[mode];
+    document.getElementById('mode-banner').style.setProperty('--mc', meta.color);
+    document.getElementById('mb-title').textContent = meta.name;
+    document.getElementById('mb-chain').textContent = meta.chain;
+    document.getElementById('mb-sub').textContent = meta.sub;
+    document.getElementById('sl-start').textContent = meta.start;
+    document.getElementById('sl-end').textContent = meta.end;
+
+    visibleOrdered = (mode === 'all' ? [...NODES] : NODES.filter(n => n.strand === mode))
+      .sort((a, b) => a.allZ - b.allZ);
+    NODES.forEach(n => { n.visible = false; });
+    visibleOrdered.forEach((n, idx) => { n.visible = true; n.ordIdx = idx; });
+
+    if (resetCamera) {
+      selectedId = null;
+      const ins = document.getElementById('inspector');
+      if (ins) ins.classList.remove('open');
+      targetFocus = 0;
+      targetYaw = 0;
+      targetPitch = -0.02;
+    } else {
+      targetFocus = Math.max(0, Math.min(visibleOrdered.length - 1, targetFocus));
+    }
+  }
+
+  // ── Canvas 3D 渲染引擎 ──
+  const canvas = document.getElementById('world');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+
+  const dust = Array.from({ length: 180 }, () => ({
+    x: (Math.random() - 0.5) * 3200,
+    y: (Math.random() - 0.5) * 1400,
+    z: 200 + Math.random() * 2600,
+    r: 0.9 + Math.random() * 2.0
+  }));
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const FOV = 740;
+  function project(wx, wy, wz) {
+    if (wz <= 80) return null;
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const rx = wx * cosY - wz * sinY;
+    const rz1 = wx * sinY + wz * cosY;
+    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+    const ry = wy * cosP - rz1 * sinP;
+    const rz = wy * sinP + rz1 * cosP;
+    if (rz <= 80) return null;
+    const scale = FOV / rz;
+    return {
+      sx: W * 0.5 + rx * scale,
+      sy: H * 0.54 + ry * scale,
+      scale, rz,
+      fog: Math.max(0, Math.min(1, 1 - (rz - 650) / 2800))
+    };
+  }
+
+  function wrapText(text, maxW, maxLines) {
+    const lines = [];
+    let cur = '';
+    for (const ch of text) {
+      if (ctx.measureText(cur + ch).width > maxW) {
+        lines.push(cur);
+        cur = ch;
+        if (lines.length === maxLines - 1) break;
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) lines.push(lines.length === maxLines - 1 && text.length > lines.join('').length + cur.length ? cur.slice(0, -1) + '…' : cur);
+    return lines;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  let hitTargets = [];
+
+  function draw() {
+    pulse += 0.035;
+    const mc = MODES[activeMode].rgb;
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.46, 30, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+    bg.addColorStop(0, '#14203b');
+    bg.addColorStop(0.55, '#070c17');
+    bg.addColorStop(1, '#03050a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 地平线纵深光带
+    const hg = ctx.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.55);
+    hg.addColorStop(0, `rgba(${mc},0.20)`);
+    hg.addColorStop(1, 'rgba(4,7,13,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. 纵深透视地面网格（向画面深处延伸，保留强空间纵深感）
+    const floorY = 230;
+    for (let z = 620; z <= 3200; z += 320) {
+      const pL = project(-2200, floorY, z), pR = project(2200, floorY, z);
+      if (!pL || !pR) continue;
+      ctx.strokeStyle = `rgba(${mc},${pL.fog * 0.16})`;
+      ctx.lineWidth = Math.max(0.6, pL.scale * 1.4);
+      ctx.beginPath(); ctx.moveTo(pL.sx, pL.sy); ctx.lineTo(pR.sx, pR.sy); ctx.stroke();
+    }
+    for (let gx = -1800; gx <= 1800; gx += 360) {
+      const p1 = project(gx, floorY, 620), p2 = project(gx, floorY, 3200);
+      if (!p1 || !p2) continue;
+      ctx.strokeStyle = `rgba(${mc},0.13)`;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+    }
+
+    // 2. 漂浮景深星尘
+    for (const d of dust) {
+      const ox = d.x - focusPos * 95;
+      const wx = ((ox % 3200) + 3200) % 3200 - 1600;
+      const p = project(wx, d.y, d.z);
+      if (!p || p.sx < -20 || p.sx > W + 20 || p.sy < -20 || p.sy > H + 20) continue;
+      ctx.fillStyle = `rgba(${mc},${p.fog * 0.5})`;
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, Math.max(0.7, d.r * p.scale * 2.2), 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 计算横轴弧形纵深坐标（左侧旧、中间最前最近、右侧新且深入远方）
+    const placed = visibleOrdered.map((n, idx) => {
+      const diff = idx - focusPos; // 负=过去(左), 0=当前(正前), 正=未来(右)
+      const ad = Math.abs(diff);
+      const wx = diff * 410;
+      const wz = 660 + Math.pow(ad, 1.18) * 320;
+      const wy = 8 + Math.min(48, ad * 10);
+      n.tx = wx; n.ty = wy; n.tz = wz;
+      n.x = wx; n.y = wy; n.z = wz;
+      return { n, diff, ad, p: project(wx, wy, wz) };
+    }).filter(o => o.p && o.ad < 8.5);
+
+    // 3. 横向发光时间轴主轨 + 节点刻度光点
+    if (placed.length > 1) {
+      ctx.beginPath();
+      let started = false;
+      for (const item of placed) {
+        const fp = project(item.n.x, floorY - 12, item.n.z);
+        if (!fp) continue;
+        if (!started) { ctx.moveTo(fp.sx, fp.sy); started = true; }
+        else ctx.lineTo(fp.sx, fp.sy);
+      }
+      ctx.strokeStyle = `rgba(${mc},0.78)`;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    }
+
+    // 4. 深度排序渲染卡片（由远及近，中心主卡永远最清晰最大！）
+    const sortedDraw = [...placed].sort((a, b) => b.p.rz - a.p.rz);
+    hitTargets = [];
+
+    for (const { n, diff, ad, p } of sortedDraw) {
+      const isCenter = ad < 0.42;
+      const isSel = selectedId === n.id;
+      const isHov = hoveredNode && hoveredNode.id === n.id;
+
+      // 落地支柱与年代刻度圆点
+      const fp = project(n.x, floorY - 12, n.z);
+      if (fp) {
+        ctx.strokeStyle = `rgba(${n.rgb},${p.fog * (isCenter ? 0.85 : 0.36)})`;
+        ctx.lineWidth = isCenter ? 2.6 : 1.4;
+        ctx.beginPath(); ctx.moveTo(p.sx, p.sy); ctx.lineTo(fp.sx, fp.sy); ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(fp.sx, fp.sy, Math.max(4, p.scale * 16), Math.max(2, p.scale * 6), 0, 0, Math.PI * 2);
+        ctx.fillStyle = isCenter ? '#ffe59e' : `rgba(${n.rgb},${p.fog * 0.78})`;
+        ctx.fill();
+
+        if (ad < 3.4) {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isCenter ? '#ffe59e' : `rgba(235,228,216,${p.fog * 0.82})`;
+          ctx.font = `800 ${Math.max(9.5, Math.min(13.5, p.scale * 13))}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+          ctx.fillText(n.time, fp.sx, fp.sy + Math.max(15, p.scale * 20));
+        }
+      }
+
+      // 横轴透视卡片宽高（随距离产生真实 CoverFlow 纵深收缩）
+      const squeeze = 1 - Math.min(0.28, ad * 0.085); // 两侧轻微透视收窄模拟 rotateY
+      const cw = Math.max(76, Math.min(410, 365 * p.scale)) * squeeze;
+      const ch = Math.max(66, Math.min(255, 222 * p.scale));
+      const cx = p.sx - cw / 2;
+      const cy = p.sy - ch / 2;
+
+      const alpha = Math.max(0.18, Math.min(1, p.fog * (isCenter ? 1 : 0.86)));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (isCenter || isSel || isHov) {
+        ctx.shadowColor = n.color;
+        ctx.shadowBlur = isCenter ? 32 : 20;
+      }
+
+      roundRect(cx, cy, cw, ch, Math.max(8, cw * 0.05));
+      const cg = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+      cg.addColorStop(0, isCenter ? `rgba(${n.rgb},0.34)` : 'rgba(14,22,38,0.93)');
+      cg.addColorStop(1, 'rgba(6,10,18,0.97)');
+      ctx.fillStyle = cg;
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = (isCenter || isSel || isHov) ? '#ffe59e' : n.color;
+      ctx.lineWidth = isCenter ? 2.6 : 1.5;
+      ctx.stroke();
+
+      if (cw > 92) {
+        const pad = cw * 0.068;
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = n.color;
+        ctx.font = `800 ${Math.max(8.5, ch * 0.064)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.fillText(n.parallel ? `${n.role} · ${n.time}  ‖ ${n.parallel}` : `${n.role} · ${n.time}`, cx + pad, cy + ch * 0.17);
+
+        ctx.fillStyle = '#fff9ec';
+        ctx.font = `900 ${Math.max(10.5, ch * 0.105)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        const tMax = Math.floor((cw - pad * 2) / Math.max(10.5, ch * 0.105));
+        const dTitle = n.title.length > tMax + 1 ? n.title.slice(0, tMax) + '…' : n.title;
+        ctx.fillText(dTitle, cx + pad, cy + ch * 0.35);
+
+        if (cw > 150) {
+          ctx.fillStyle = '#e4ddd0';
+          ctx.font = `500 ${Math.max(9.5, ch * 0.065)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+          const lines = wrapText(n.summary, cw - pad * 2, 3);
+          lines.forEach((ln, li) => {
+            ctx.fillText(ln, cx + pad, cy + ch * (0.53 + li * 0.12));
+          });
+
+          ctx.fillStyle = '#ffe59e';
+          ctx.font = `700 ${Math.max(8.5, ch * 0.056)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+          const hintTxt = isCenter ? '点击展开教材小标题卡片 →' : '点击拉到正中查看 →';
+          ctx.fillText(hintTxt, cx + pad, cy + ch * 0.90);
+        }
+      }
+      ctx.restore();
+
+      hitTargets.push({ n, idx: n.ordIdx, x: cx, y: cy, w: cw, h: ch, isCenter });
+    }
+  }
+
+  // ── 3D 环绕卫星卡片展开 ──
+  const inspector = document.getElementById('inspector');
+  const orbitLines = document.getElementById('orbit-lines');
+  const orbitCenter = document.getElementById('orbit-center');
+
+  function drawOrbitLines(color) {
+    requestAnimationFrame(() => {
+      const ov = inspector.getBoundingClientRect();
+      const cRect = orbitCenter.getBoundingClientRect();
+      const cx = cRect.left + cRect.width / 2 - ov.left;
+      const cy = cRect.top + cRect.height / 2 - ov.top;
+      const sats = inspector.querySelectorAll('.sat-card');
+      let paths = '';
+      sats.forEach(s => {
+        const sr = s.getBoundingClientRect();
+        const sx = sr.left + sr.width / 2 - ov.left;
+        const sy = sr.top + sr.height / 2 - ov.top;
+        const mx = (cx + sx) / 2;
+        const my = (cy + sy) / 2;
+        paths += `<path d="M ${cx} ${cRect.bottom - ov.top} Q ${cx} ${(cRect.bottom - ov.top + sr.top - ov.top)/2} ${sx} ${sr.top - ov.top}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="5 4" opacity="0.62" />`;
+      });
+      orbitLines.setAttribute('viewBox', `0 0 ${ov.width} ${ov.height}`);
+      orbitLines.innerHTML = paths;
+    });
+  }
+
+  const NODE_SECTIONS = {"shanrang": [["良渚古城（长江下游·约5300—4300年）", ["宫殿区、内城、外城组成，建有同期规模最大的水利系统", "出土约20万千克炭化稻谷；随葬玉琮、玉璧（祭祀）和玉钺（军权）", "证实长江下游已出现早期国家"]], ["陶寺古城（黄河中游·约4300—4000年）", ["城址规模宏大，大型墓葬随葬品来源广泛", "反映各地文化因素汇聚中原，证实黄河中游已出现早期国家"]], ["炎黄联盟与禅让制", ["阪泉之战炎帝归顺黄帝，涿鹿之战大败蚩尤", "尧、舜、禹时期实行禅让制，推举“贤德”之人", "大禹吸取父亲鲧堵塞失败教训，改用疏导法治理黄河"]]], "shixi": [["一、夏朝的建立（约前2070年）", ["约公元前2070年，禹建立我国历史上第一个奴隶制王朝——夏朝，定都阳城", "夏朝建立了军队，制定刑法，设置监狱，标志早期国家机器成型"]], ["二、世袭制取代禅让制", ["禹死后启继承父位，标志着世袭制取代禅让制，“公天下”变为“家天下”"]], ["三、二里头遗址与夏朝灭亡", ["二里头遗址出土宫殿建筑群、青铜爵与绿松石龙形器，反映夏王朝的文明水平", "末代夏桀统治残暴、不修德行，民怨沸腾，为商汤所灭"]]], "fenfeng": [["武王伐纣", ["商纣王统治残暴，公元前1046年牧野之战周武王灭商，定都镐京建立西周"]], ["分封制内容与等级", ["目的：稳定周初政治形势，巩固疆土", "依据：血缘关系远近和功劳大小（对象：宗亲、功臣）", "等级：周天子 → 诸侯 → 卿大夫 → 士", "权利：管理土地人民、再分封；义务：进献贡物、服从调兵"]], ["作用与局限", ["积极：扩大统治范围、稳定政局；消极：诸侯独立性大，酿成春秋战国割据"]]], "qin": [["秦灭六国", ["前230—前221年依次灭韩、赵、魏、楚、燕、齐（策略：各个击破）", "建立我国历史上第一个统一多民族的封建国家"]], ["建立中央集权制度", ["最高统治者称皇帝，拥有至高无上权威", "中央：三公九卿（丞相行政、太尉军事、御史大夫监察）", "地方：全面推行郡县制（郡守、县令由皇帝直接任免）"]], ["巩固统一的措施", ["文化：统一文字为小篆；经济：统一圆形方孔半两钱、统一度量衡", "交通：统一车轨和道路宽度、开凿灵渠（通长江与珠江水系）", "军事：北击匈奴、蒙恬修长城（西起临洮，东到辽东）、统一岭南"]]], "hanwu": [["削弱地方势力（政治）", ["采纳主父偃建议颁布“推恩令”：封地分给诸子作侯国，划归临近郡管辖", "将地方豪强迁往京师，建立刺史制度监视地方官吏与豪强"]], ["加强经济管控", ["将铸币权收归中央，统一铸造五铢钱", "实行盐铁官营、专卖，全国统一调配物资平抑物价；向商人征收车船税"]], ["尊崇儒术与北击匈奴", ["采纳董仲舒建议“尊崇儒术”，长安兴办太学（教材五经：《诗》《书》《礼》《易》《春秋》）", "前119年派卫青、霍去病发动漠北战役，大破匈奴"]]], "tools": [["元谋人、蓝田人、郧县人", ["元谋人（云南元谋，约170万年）、蓝田人（陕西蓝田，约160万年）、郧县人（湖北郧阳，约100万年）", "能够制作和使用工具是人与动物的根本区别"]], ["北京人（约70万—20万年）", ["1929年裴文中在周口店龙骨山发现第一个头盖骨化石", "保留猿的某些特征，使用打制石器，已经会使用火（灰烬、烧石、烧骨）"]], ["山顶洞人（约3万年）", ["模样和现代人基本相同（晚期智人），仍用打制石器但掌握磨光和钻孔技术", "使用骨针缝衣、佩戴穿孔装饰品；可能已经知道人工取火"]]], "farm": [["河姆渡人（长江流域·约7000年）", ["种植水稻，住干栏式建筑（防潮、防蛇虫猛兽）", "使用骨耜耕作，发现迄今最早木结构水井之一；会制陶器、玉器、骨哨与双鸟纹象牙雕刻器"]], ["半坡人（黄河流域·约6000年）", ["种植粟和黍，住半地穴式房屋（防风、御寒保暖）", "制作彩陶（人面鱼纹彩陶盆），有乐器陶埙、弓箭、鱼叉和陶纺轮"]], ["仰韶文化与大汶口文化", ["仰韶（黄河中游·约7000—5000年）：早期无明显贫富分化，晚期出现明显差别（如灵宝西坡大房子）", "大汶口（黄河下游与淮河中下游·约5900—4400年）：已出现明显贫富分化"]]], "iron": [["春秋时期经济发展", ["春秋后期铁制农具和牛耕“出现”，促进深耕细作、扩大耕地", "手工业规模扩大，出现商品交换市场，金属货币更多使用"]], ["战国时期生产力跃迁", ["战国时期铁制农具和牛耕“进一步推广”，社会生产力不断提高", "直接推动私田大量开垦，旧的井田制瓦解，各国竞相变法"]]], "haneco": [["西汉经济与农业工具", ["汉武帝时期发明新型播种工具——耧车", "兴修六辅渠、白渠等水利工程；统一铸五铢钱，实行盐铁官营"]], ["东汉经济与手工业进步", ["农业采用二牛一人一犁耕作法；王景主持治理黄河", "发明水排（利用水力鼓风冶铁），大大提高冶铁质量", "青瓷烧制技术走向成熟，出现质量较高的瓷器"]]], "south": [["一、发展阶段与背景", ["秦汉时期黄河流域经济发达，是全国经济重心", "孙吴时期江南地区初步开发；东晋后期迅速发展；南朝延续江南繁荣"]], ["二、江南地区开发的原因", ["最重要原因：北方人南迁带来大量劳动力和先进生产工具与技术", "其他原因：江南自然条件优越（气候温暖湿润）、社会相对安定、南下移民与当地民众共同辛勤劳作"]], ["三、农业、手工业、商业与影响", ["农业：开垦荒地、兴修水利；推广育秧移栽、麦稻兼作，五岭以南种植双季稻；发展多种经营", "手工业：缫丝、织布、制瓷、冶铸（灌钢法）、造船、造纸、制盐等显著发展", "商业：建康（今南京）是当时商业最为活跃的大都市", "影响：为我国古代经济重心的南移“奠定基础”（完成于南宋）"]]], "shangyang": [["战国七雄格局形成", ["三家分晋（韩赵魏）与田氏代齐标志七雄形成（齐楚秦燕赵魏韩）", "著名兼并战役：桂陵之战（围魏救赵）、长平之战（纸上谈兵）"]], ["商鞅变法（前356年·秦孝公）", ["经济：废除旧的土地制度，确立封建土地私有制；鼓励耕织，免除徭役；统一度量衡", "政治：确立县制，由国君直接派官吏治理；废除贵族的世袭特权；建立户籍制度", "军事：奖励军功，按军功授爵赏地"]], ["都江堰（前256年）", ["秦国蜀郡“郡守”李冰在成都附近岷江主持修建，集防洪、灌溉、水运于一体"]]], "qinfall": [["秦的暴政与陈胜吴广起义", ["暴政：沉重赋税、繁重徭役兵役、刑罚严苛、焚书坑儒、秦二世更加残暴", "前209年大泽乡起义（遇雨误期是直接原因，秦暴政是根本原因），建“张楚”政权"]], ["秦亡与楚汉之争", ["前207年项羽巨鹿之战（破釜沉舟）灭秦主力；刘邦入咸阳（约法三章）灭秦", "前206—前202年楚汉之争：刘邦善用人才、收揽民心最终胜出（垓下之战）"]], ["西汉建立与文景之治", ["前202年刘邦定都长安建西汉，采用道家“无为而治”推行休养生息（十五税一）", "文景时期降为三十税一、提倡勤俭治国，出现“文景之治”；景帝平定“七国之乱”"]]], "guangwu": [["东汉建立与光武中兴", ["公元9年外戚王莽建新朝灭西汉；25年刘秀定都洛阳建立东汉", "举措：释放奴婢、减轻田租（减轻农民负担）、减轻刑罚；合并郡县、裁减官员；允许北方各族内迁"]], ["外戚宦官交替专权", ["继位皇帝大多年幼无法主政，母后依靠外戚、皇帝长大依靠宦官，形成恶性循环", "豪强大族势力壮大，拥有私人武装，成为晚期割据重要因素"]], ["黄巾起义（184年）", ["张角利用太平道发动，是有组织、有准备的农民起义，使东汉政权名存实亡"]]], "three": [["一、官渡之战与赤壁之战", ["200年官渡之战：曹操以少胜多袁绍，奠定统一北方基础", "208年赤壁之战：孙刘联军以少胜多曹操，奠定三国鼎立基础"]], ["二、魏、蜀、吴建立", ["魏（220年，曹丕，洛阳）：重视农业生产与水利工程", "蜀（221年，刘备，成都）：发展经济，改善民族关系，加速西南开发", "吴（222年称王/229年称帝，孙权，建业）：造船业发达，230年卫温到达夷洲（台湾）"]], ["三、局部统一与历史影响", ["三国由东汉末年军阀割据演变而来，实现了局部统一，为西晋统一奠定基础", "建立顺序：魏→蜀→吴；263年魏灭蜀，三国格局开始松动"]]], "yanhuang": [["炎黄联盟", ["阪泉之战：炎帝战败归顺黄帝，结成炎黄联盟", "涿鹿之战：炎黄联盟大败蚩尤"]], ["华夏族的形成", ["错居杂处的各族在不断交往交流交融中逐渐形成华夏族", "后人尊崇炎帝和黄帝为中华民族的“人文初祖”"]]], "huaxia": [["王室衰微", ["前770年周平王东迁洛邑，周王室直接管辖缩小到洛邑一带，分封制瓦解、礼崩乐坏"]], ["诸侯争霸", ["齐桓公（任用管仲，“尊王攘夷”成首霸）、晋文公（城濮之战）、楚庄王（问鼎中原）、秦穆公、吴越争霸"]], ["影响与华夏认同", ["消极：带来战争灾难；积极：实现局部统一，促进民族交融与华夏认同观念产生"]]], "silk": [["张骞通西域", ["汉武帝时期：前138年（联络大月氏夹击匈奴）、前119年（访问西域建立友好关系）"]], ["陆上与海上丝绸之路", ["陆路：长安→河西走廊→阳关/玉门关→西域→中亚→西亚→欧洲、北非", "海路：东南沿海→马六甲海峡→印度半岛南端、斯里兰卡；山东半岛→朝鲜半岛、日本", "汉传出：丝绸、漆器、开渠凿井铸铁技术；西域传入：良种马、核桃、葡萄、石榴、玻璃、香料、歌舞"]], ["对西域的有效管理", ["前60年汉宣帝设西域都护府（标西域正式归属中央政权）", "东汉班超经营西域，派甘英出使大秦；123年改设为西域长史府"]]], "xiaowen": [["北方各族内迁与淝水之战", ["东汉、魏、晋时期内迁“五胡”：匈奴、鲜卑、羯、氐、羌", "北方15政权+西南成汉=十六国；383年淝水之战（前秦苻坚败，东晋胜）"]], ["北魏孝文帝改革", ["439年鲜卑拓跋部建立的北魏统一北方；494年迁都洛阳", "汉化举措：说汉语（禁鲜卑语）、穿汉服、改汉姓、联汉姻"]], ["北方民族大交融与重归统一", ["“胡”“汉”观念逐渐淡薄；北魏分裂东魏/西魏 → 北齐/北周 → 577年北周灭北齐，北方重归统一"]]], "jiagu": [["甲骨文与金文", ["1899年清朝王懿荣首次发现甲骨文（我国已发现年代最早、体系较完整文字，信史自商始）", "商朝中晚期铸刻在青铜器上的文字称“金文”"]], ["青铜器与天文历法", ["司母戊鼎（最重青铜器之一）、何尊（“宅兹中国”最早记载）、四川广汉三星堆", "战国测定二十四节气；《诗经》记前776年日食，《春秋》记前613年哈雷彗星"]], ["医学与诗歌", ["战国扁鹊“望闻问切”四诊法；《黄帝内经》（中医学奠基之作）", "《诗经》（300多篇，风雅颂）与屈原《楚辞·离骚》"]]], "baijia": [["道家与儒家（春秋）", ["老子（楚国）：核心“道”、“无为而治”、朴素辩证法，《道德经》", "孔子（鲁国）：核心“仁”、“为政以德”、创办私学“有教无类”、“因材施教”，弟子整理《论语》"]], ["战国诸子学派", ["儒家：孟子（仁政、民贵君轻）、荀子（礼治、礼法并用）；道家：庄子（顺应自然、精神自由）", "墨家：墨子（兼爱、非攻、尚贤、节俭）；法家：韩非（以法治国、中央集权）；兵家：孙武《孙子兵法》"]]], "ideology": [["秦朝“焚书坑儒”", ["采用法家方式粗暴破坏其他思想文化，目的为加强思想控制、巩固统治"]], ["汉武帝“尊崇儒术”", ["采纳董仲舒建议，把儒家学说立为正统思想；长安兴办太学（五经）", "儒学居主导地位，成为历代王朝大一统政权的精神支柱"]], ["二者对比", ["方式与结果不同（粗暴速亡 vs 温和鼎盛），但目的和实质相同（思想控制与专制）"]]], "papermind": [["造纸术与科技", ["西汉已发明造纸基本方法，东汉蔡伦“改进”造纸术（原料易找、价格便宜、质量提高）", "东汉张衡发明浑天仪、地动仪；《九章算术》注重实际应用；秦汉农书《氾胜之书》（关中经验）"]], ["医学与史学", ["东汉张仲景《伤寒杂病论》（“治未病”、医圣）；华佗（麻沸散、五禽戏）", "西汉司马迁《史记》：我国古代第一部纪传体通史（记黄帝至汉武帝）"]], ["道教与佛教", ["东汉末年道教兴起：张角太平道、张陵五斗米道", "佛教（前6世纪古印度释迦牟尼）两汉之际传入，东汉明帝建洛阳白马寺"]]], "scicult": [["农学与地理", ["北朝贾思勰《齐民要术》：我国现存最早的一部完整的农书（顺天时、量地利）", "北魏郦道元《水经注》：综合性地理学巨著"]], ["数学、历法与机械", ["南朝（宋齐之间）祖冲之：圆周率精确到小数点后第7位（领先世界近千年）", "著作《缀术》，历法《大明历》，机械发明指南车、水碓磨、千里船"]], ["书法、绘画、石窟与文学", ["东晋“书圣”王羲之《兰亭集序》（天下第一行书）；东晋顾恺之《女史箴图》《洛神赋图》", "山西大同云冈石窟、河南洛阳龙门石窟；东晋陶渊明田园诗、北朝豪迈/南朝婉转民歌"]]], "nanchao": [["一、南朝的政治（420—589年）", ["420年东晋灭亡后，中国南方政权更迭频繁，相继出现宋、齐、梁、陈四个王朝，统称“南朝”", "四个王朝都在建康（今南京）定都，延续了江南社会经济的开发与都市繁荣"]], ["二、宋：南朝疆域最大", ["宋是南朝疆域最大的朝代", "宋武帝、宋文帝在位的30余年里，赋轻役稀，江南民殷国富，社会比较安定"]], ["三、梁：政治败坏与建康失守", ["梁武帝时期从盘剥百姓到放纵皇室成员，政治日益败坏", "后来发生大规模叛乱，建康失守，江东最富庶地区遭到烧杀抢掠", "此后在南北实力对比中，南朝处于明显劣势"]]], "dongjin": [["一、东晋的兴亡（317年）", ["316年西晋灭亡后，皇族司马睿于317年重建晋王朝，定都建康（今南京），史称东晋", "政治特点：依赖以王导为首的南北士族支撑，形成“王与马，共天下”的门阀政治"]], ["二、祖逖北伐与未能收复中原", ["祖逖等将领决心收复中原，留下“闻鸡起舞”“中流击楫”的典故", "因朝廷对北伐将领心存疑虑，多方掣肘，东晋最终未能收复中原"]], ["三、抵御北方与政局相对安定", ["东晋成功抵御了来自北方的军事威胁（如383年淝水之战大败前秦）", "统治局面相对稳定，社会经济有所发展，至420年东晋灭亡、进入南朝"]]], "shang": [["一、商朝的建立（约前1600年）", ["夏桀统治残暴失去民心，约公元前1600年汤推翻夏朝，建立商朝，定都亳", "汤任用贤才（如伊尹），发展农业、手工业和商业，使商朝很快强大起来"]], ["二、盘庚迁殷", ["受战乱、环境变化等因素影响，商朝多次迁都，到商王盘庚时迁到殷", "此后商朝保持了相对稳定，故商朝又称“殷商”或“殷朝”；代表遗址为安阳殷墟"]], ["三、商朝的统治与灭亡", ["商朝设置监狱、制定酷刑，加强对奴隶和平民的控制", "商纣王对外征伐、耗费国力、修筑豪华宫殿、施用酷刑，前1046年牧野之战被周武王灭亡"]]], "xijin": [["一、西晋的建立与短暂统一", ["263年魏灭蜀 → 266年司马炎自立为帝，建立西晋，定都洛阳", "280年西晋灭吴，统一全国（灭亡顺序：蜀→魏→吴；仅维持约36年）"]], ["二、八王之乱与西晋衰落", ["晋惠帝在位时，手握重兵的八个封王为争夺中央政权爆发“八王之乱”", "影响：西晋由盛而衰的转折点，并形成我国古代历史上第一次大规模人口迁徙"]], ["三、北方各族内迁与灭亡", ["东汉、魏、晋时期，匈奴、鲜卑、羯、氐、羌等北方各族不断内迁", "西晋统治腐朽并残酷压迫内迁各族，316年内迁的匈奴人灭亡西晋"]]]};
+
+  function selectNode(n) {
+    selectedId = n.id;
+    cruising = false; updateCruiseBtn();
+    const st = MODES[n.strand];
+    const stage = document.getElementById('orbit-stage');
+    stage.style.setProperty('--oc', st.color);
+
+    const satRow = document.getElementById('sat-row');
+    satRow.innerHTML = '';
+    satRow.style.setProperty('--oc', st.color);
+
+    const tag = document.getElementById('ins-tag');
+    tag.textContent = `${st.name.split('（')[0]} · ${n.role}`;
+    tag.style.background = `rgba(${st.rgb},0.22)`;
+    tag.style.color = st.color;
+    tag.style.border = `1px solid ${st.color}`;
+    document.getElementById('ins-title').textContent = n.title;
+    document.getElementById('ins-meta').textContent = n.time;
+    const parEl = document.getElementById('ins-parallel');
+    if (n.parallel) { parEl.textContent = '‖ ' + n.parallel; parEl.style.display = 'inline-block'; }
+    else { parEl.style.display = 'none'; }
+
+    const secs = NODE_SECTIONS[n.id] || [[n.title, [n.summary]]];
+    secs.forEach(([heading, items], idx) => {
+      const card = document.createElement('div');
+      card.className = 'sat-card';
+      card.style.setProperty('--oc', st.color);
+      card.innerHTML = `<span class="sat-step">0${idx + 1}</span><h4>${heading}</h4><ul>${items.map(it => `<li>${it}</li>`).join('')}</ul>`;
+      satRow.appendChild(card);
+    });
+
+    // 渲染关联跳转芯片
+    const relBar = document.getElementById('related-bar');
+    relBar.innerHTML = '';
+    const relIds = [];
+    const relReason = {};
+    EDGES.forEach(([a, b, r]) => {
+      if (a === n.id && nodeMap[b] && !relIds.includes(b)) { relIds.push(b); relReason[b] = r; }
+      else if (b === n.id && nodeMap[a] && !relIds.includes(a)) { relIds.push(a); relReason[a] = r; }
+    });
+    if (relIds.length) {
+      const lb = document.createElement('span');
+      lb.className = 'rel-label';
+      lb.textContent = '↗ 关联脉络：';
+      relBar.appendChild(lb);
+      relIds.slice(0, 4).forEach(rid => {
+        const rn = nodeMap[rid];
+        const btn = document.createElement('button');
+        btn.className = 'rel-chip';
+        btn.type = 'button';
+        btn.title = relReason[rid] || '';
+        btn.textContent = rn.title;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          jumpToNodeId(rid, true);
+        });
+        relBar.appendChild(btn);
+      });
+    }
+
+    inspector.classList.add('open');
+    sfxOpen();
+    targetFocus = n.ordIdx;
+    targetYaw = 0;
+    drawOrbitLines(st.color);
+    setTimeout(() => { drawOrbitLines(st.color); updateSatOverflowHint(); }, 520);
+  }
+
+  document.getElementById('ins-close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    inspector.classList.remove('open'); selectedId = null; targetYaw = 0; sfxClose();
+  });
+  inspector.addEventListener('click', (e) => {
+    if (e.target === inspector || e.target.id === 'orbit-stage') {
+      inspector.classList.remove('open'); selectedId = null; targetYaw = 0; sfxClose();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (selectedId && inspector.classList.contains('open')) {
+      drawOrbitLines(MODES[nodeMap[selectedId].strand].color);
+    }
+  });
+
+  // ── 交互控制（横轴纵深滑动 + 点击聚焦/展开小标题） ──
+  const slider = document.getElementById('z-slider');
+  let dragging = false, sx = 0, sy = 0, sFocus = 0, spitch = 0, moved = 0;
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cruising = false; updateCruiseBtn();
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    targetFocus = Math.max(0, Math.min(visibleOrdered.length - 1, targetFocus + delta * 0.0045));
+  }, { passive: false });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true; moved = 0;
+    sx = e.clientX; sy = e.clientY; sFocus = targetFocus; spitch = targetPitch;
+    canvas.classList.add('dragging');
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      moved += Math.hypot(dx, dy);
+      targetFocus = Math.max(0, Math.min(visibleOrdered.length - 1, sFocus - dx * 0.0048));
+      targetPitch = Math.max(-0.22, Math.min(0.18, spitch - dy * 0.0014));
+      return;
+    }
+    let found = null;
+    for (let i = hitTargets.length - 1; i >= 0; i--) {
+      const t = hitTargets[i];
+      if (e.clientX >= t.x && e.clientX <= t.x + t.w && e.clientY >= t.y && e.clientY <= t.y + t.h) {
+        found = t.n; break;
+      }
+    }
+    hoveredNode = found;
+    canvas.style.cursor = found ? 'pointer' : 'grab';
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragging = false; canvas.classList.remove('dragging');
+    if (moved < 10) {
+      for (let i = hitTargets.length - 1; i >= 0; i--) {
+        const t = hitTargets[i];
+        if (e.clientX >= t.x && e.clientX <= t.x + t.w && e.clientY >= t.y && e.clientY <= t.y + t.h) {
+          if (Math.abs(t.idx - focusPos) < 0.48) {
+            selectNode(t.n);
+          } else {
+            cruising = false; updateCruiseBtn();
+            targetFocus = t.idx; sfxTick();
+          }
+          break;
+        }
+      }
+    } else {
+      targetFocus = Math.round(targetFocus);
+    }
+  });
+
+  slider.addEventListener('input', () => {
+    cruising = false; updateCruiseBtn();
+    targetFocus = (Number(slider.value) / 1000) * Math.max(0, visibleOrdered.length - 1);
+  });
+
+  document.querySelectorAll('#strand-bar .chip-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#strand-bar .chip-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      applyLayout(btn.dataset.strand, true);
+      sfxSwitch();
+    });
+  });
+
+  const btnCruise = document.getElementById('btn-cruise');
+  function updateCruiseBtn() {
+    btnCruise.classList.toggle('active', cruising);
+    btnCruise.textContent = cruising ? '⏸ 暂停播放' : '▶ 自动推进';
+  }
+  btnCruise.addEventListener('click', () => { cruising = !cruising; updateCruiseBtn(); });
+
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+      cruising = false; updateCruiseBtn();
+      targetFocus = Math.min(visibleOrdered.length - 1, Math.round(targetFocus) + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      cruising = false; updateCruiseBtn();
+      targetFocus = Math.max(0, Math.round(targetFocus) - 1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (!inspector.classList.contains('open') && visibleOrdered.length) {
+        const cur = visibleOrdered[Math.round(focusPos)];
+        if (cur) selectNode(cur);
+      }
+    } else if (e.key === 'Escape') {
+      inspector.classList.remove('open'); selectedId = null;
+    }
+  });
+
+
+  // ── Web Audio API：多声部朝代古风配乐引擎（含回声空间感与伴奏声部） ──
+  let audioCtx = null;
+  let masterBus = null;
+  let echoIn = null;
+  let sfxOn = true;
+  let musicOn = false;
+  let musicTimer = null;
+  let musicStep = 0;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        audioCtx = new AC();
+        // 主总线 + 柔和古殿回声尾音（Feedback Delay + Lowpass）
+        masterBus = audioCtx.createGain();
+        masterBus.gain.value = 0.85;
+        masterBus.connect(audioCtx.destination);
+
+        echoIn = audioCtx.createGain();
+        echoIn.gain.value = 0.42;
+        const delay = audioCtx.createDelay(1.0);
+        delay.delayTime.value = 0.36;
+        const lp = audioCtx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 1800;
+        const fb = audioCtx.createGain();
+        fb.gain.value = 0.38;
+
+        echoIn.connect(delay);
+        delay.connect(lp);
+        lp.connect(fb);
+        fb.connect(delay);
+        lp.connect(masterBus);
+      }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function outNode(node, withEcho = true) {
+    if (!masterBus) return;
+    node.connect(masterBus);
+    if (withEcho && echoIn) node.connect(echoIn);
+  }
+
+  function playTone(freq, dur = 0.08, type = 'sine', gainVal = 0.06, delay = 0) {
+    if (!sfxOn) return;
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator(), g = ac.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(gainVal, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g); g.connect(masterBus || ac.destination);
+    osc.start(now); osc.stop(now + dur + 0.02);
+  }
+
+  function sfxTick() { playTone(520, 0.06, 'triangle', 0.045); }
+  function sfxOpen() { playTone(523.25, 0.16, 'sine', 0.06); playTone(659.25, 0.22, 'sine', 0.055, 0.05); playTone(783.99, 0.28, 'sine', 0.045, 0.10); }
+  function sfxClose() { playTone(440, 0.11, 'triangle', 0.04); playTone(330, 0.14, 'triangle', 0.035, 0.05); }
+  function sfxSwitch() { playTone(620, 0.09, 'sine', 0.05); playTone(784, 0.12, 'sine', 0.04, 0.04); }
+
+  function playPad(ac, now, freqs, dur, vol = 0.024) {
+    freqs.forEach(f => {
+      const o = ac.createOscillator(), g = ac.createGain(), flt = ac.createBiquadFilter();
+      o.type = 'sine'; o.frequency.setValueAtTime(f, now);
+      flt.type = 'lowpass'; flt.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.55);
+      g.gain.exponentialRampToValueAtTime(vol * 0.7, now + dur * 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(flt); flt.connect(g); outNode(g, false);
+      o.start(now); o.stop(now + dur + 0.1);
+    });
+  }
+
+  function playDrum(ac, now, startF = 105, endF = 44, dur = 0.28, vol = 0.085) {
+    const d = ac.createOscillator(), dg = ac.createGain();
+    d.type = 'sine';
+    d.frequency.setValueAtTime(startF, now);
+    d.frequency.exponentialRampToValueAtTime(endF, now + dur * 0.8);
+    dg.gain.setValueAtTime(0.0001, now);
+    dg.gain.exponentialRampToValueAtTime(vol, now + 0.01);
+    dg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    d.connect(dg); outNode(dg, false);
+    d.start(now); d.stop(now + dur + 0.05);
+  }
+
+  // 6 大朝代专属多声部编曲
+  // ── 《诗经·秦风·无衣》蓝本 · 六朝雄浑变奏引擎 ──
+  // 岂曰无衣？与子同袍 / 同泽 / 同裳 —— 庄重羽调式 + 秦风踏步鼓点 + 号角和声 + 重弦齐鸣
+  function playQinString(ac, t, f, dur = 1.15, vol = 0.044) {
+    // 低沉雄浑的秦筝/古琴重拨
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), flt = ac.createBiquadFilter();
+    o1.type = 'sawtooth'; o2.type = 'triangle';
+    o1.frequency.setValueAtTime(f, t);
+    o2.frequency.setValueAtTime(f * 0.5, t);
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(Math.min(1800, f * 3.8), t);
+    flt.frequency.exponentialRampToValueAtTime(Math.max(260, f * 1.1), t + dur * 0.9);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(vol * 0.36, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o1.connect(flt); o2.connect(flt); flt.connect(g); outNode(g, true);
+    o1.start(t); o2.start(t); o1.stop(t + dur + 0.08); o2.stop(t + dur + 0.08);
+  }
+  function playWarHorn(ac, t, f, dur = 1.75, vol = 0.032) {
+    // 苍凉古角/长啸低音呼应
+    const o = ac.createOscillator(), g = ac.createGain(), flt = ac.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f * 0.98, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.14);
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(620, t);
+    flt.frequency.exponentialRampToValueAtTime(980, t + dur * 0.35);
+    flt.frequency.exponentialRampToValueAtTime(420, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.22);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(flt); flt.connect(g); outNode(g, true);
+    o.start(t); o.stop(t + dur + 0.08);
+  }
+  function playBell(ac, t, f, dur = 2.1, vol = 0.034) {
+    const b1 = ac.createOscillator(), b2 = ac.createOscillator(), g = ac.createGain();
+    b1.type = 'sine'; b2.type = 'triangle';
+    b1.frequency.setValueAtTime(f, t);
+    b2.frequency.setValueAtTime(f * 2.01, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    b1.connect(g); b2.connect(g); outNode(g, true);
+    b1.start(t); b2.start(t); b1.stop(t + dur + 0.08); b2.stop(t + dur + 0.08);
+  }
+  function playChantFlute(ac, t, f, dur = 1.4, vol = 0.032) {
+    const o = ac.createOscillator(), g = ac.createGain(), vib = ac.createOscillator(), vg = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f, t);
+    vib.frequency.value = 4.2; vg.gain.value = 1.8;
+    vib.connect(vg); vg.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.10);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); outNode(g, true);
+    o.start(t); vib.start(t); o.stop(t + dur + 0.08); vib.stop(t + dur + 0.08);
+  }
+
+  // A羽调五声庄重音阶：A3(0) C4(1) D4(2) E4(3) G4(4) A4(5) C5(6) D5(7) E5(8)
+  const WY_SCALE = [220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+  // 模拟《无衣》呼应句式：
+  // 岂曰无衣？(0,0,2,3) 与子同袍(3,2,1,0) | 王于兴师(3,5,6,5) 修我戈矛(4,3,2,3) | 与子同仇(5,3,2,0)
+  const WY_MELODY = [0, 0, 2, 3, 3, 2, 1, 0, 3, 5, 6, 5, 4, 3, 2, 3, 5, 3, 2, 0];
+
+  const ERA_MUSIC = {
+    pre: {
+      label: '无衣·骨角', tempo: 840,
+      scale: WY_SCALE,
+      melody: WY_MELODY,
+      play(ac, now, f, step) {
+        // 远古低沉号角 + 骨笛吟诵无衣雏形
+        playChantFlute(ac, now, f, 1.5, 0.036);
+        if (step % 4 === 0) playDrum(ac, now, 84, 38, 0.34, 0.088);
+        if (step % 8 === 0) playWarHorn(ac, now, 110.00, 2.2, 0.024);
+      }
+    },
+    shangzhou: {
+      label: '无衣·编钟', tempo: 780,
+      scale: WY_SCALE,
+      melody: WY_MELODY,
+      play(ac, now, f, step) {
+        // 宗庙礼乐版无衣：青铜编钟齐鸣 + 重鼓
+        playBell(ac, now, f, 2.2, 0.038);
+        playQinString(ac, now, f * 0.5, 1.1, 0.028);
+        if (step % 4 === 0) playDrum(ac, now, 80, 36, 0.38, 0.098);
+        if (step % 8 === 0) playPad(ac, now, [110.00, 164.81, 220.00], 3.4, 0.024);
+      }
+    },
+    chunqiu: {
+      label: '无衣·秦风', tempo: 640,
+      scale: WY_SCALE,
+      melody: WY_MELODY,
+      play(ac, now, f, step) {
+        // 核心《秦风·无衣》踏步齐唱感：重弦主奏 + 苍凉角声 + 沉稳战鼓
+        playQinString(ac, now, f, 1.25, 0.048);
+        if (step % 4 === 0 || step % 4 === 3) playDrum(ac, now, 96, 40, 0.28, 0.105);
+        if (step % 4 === 2) playDrum(ac, now, 118, 52, 0.16, 0.068);
+        if (step % 8 === 0) playWarHorn(ac, now, f * 0.5, 2.0, 0.030);
+        if (step % 8 === 4) playBell(ac, now, f * 2, 1.5, 0.020);
+      }
+    },
+    qinhan: {
+      label: '无衣·大汉', tempo: 680,
+      scale: WY_SCALE.map(x => x * 1.122), // 升至昂扬B羽调
+      melody: [0, 3, 5, 5, 6, 5, 3, 2, 3, 5, 7, 6, 5, 3, 2, 0],
+      play(ac, now, f, step) {
+        // 盛世雄浑版：重弦 + 编钟 + 长角和声齐鸣
+        playQinString(ac, now, f, 1.2, 0.046);
+        if (step % 2 === 0) playBell(ac, now, f, 1.8, 0.024);
+        if (step % 4 === 0) {
+          playDrum(ac, now, 88, 38, 0.36, 0.105);
+          playWarHorn(ac, now, f * 0.5, 1.9, 0.028);
+        }
+        if (step % 8 === 0) playPad(ac, now, [123.47, 185.00, 246.94], 3.6, 0.024);
+      }
+    },
+    sanguo: {
+      label: '无衣·战鼓', tempo: 500,
+      scale: WY_SCALE,
+      melody: [0, 0, 3, 2, 5, 4, 3, 2, 3, 5, 6, 5, 4, 3, 1, 0],
+      play(ac, now, f, step) {
+        // 急促金戈铁马版：紧拍战鼓 + 锐利弦击
+        playQinString(ac, now, f, 0.72, 0.048);
+        if (step % 4 === 0) playDrum(ac, now, 118, 46, 0.24, 0.112);
+        if (step % 4 === 2) playDrum(ac, now, 106, 50, 0.16, 0.078);
+        if (step % 8 === 0) playWarHorn(ac, now, 110.00, 1.8, 0.030);
+      }
+    },
+    southnorth: {
+      label: '无衣·风云', tempo: 700,
+      scale: WY_SCALE,
+      melody: [3, 2, 0, 2, 3, 5, 3, 2, 1, 2, 3, 5, 6, 5, 3, 0],
+      play(ac, now, f, step) {
+        // 苍凉交融版：长笛吟诵无衣 + 低沉弦拨 + 远鼓
+        playChantFlute(ac, now, f, 1.5, 0.038);
+        playQinString(ac, now + 0.18, f * 0.5, 1.0, 0.026);
+        if (step % 4 === 0) playDrum(ac, now, 86, 40, 0.32, 0.082);
+        if (step % 8 === 0) playPad(ac, now, [110.00, 164.81, 220.00], 3.4, 0.022);
+      }
+    }
+  };
+
+  function getEraMusicKey(nodeId) {
+    if (['tools', 'farm', 'yanhuang', 'shanrang'].includes(nodeId)) return 'pre';
+    if (['shixi', 'shang', 'jiagu', 'fenfeng'].includes(nodeId)) return 'shangzhou';
+    if (['iron', 'huaxia', 'baijia', 'shangyang'].includes(nodeId)) return 'chunqiu';
+    if (['qin', 'qinfall', 'ideology', 'hanwu', 'silk', 'haneco', 'guangwu', 'papermind'].includes(nodeId)) return 'qinhan';
+    if (nodeId === 'three' || nodeId === 'xijin') return 'sanguo';
+    return 'southnorth';
+  }
+
+  let currentMusicEra = 'pre';
+
+  function scheduleMusicNote() {
+    if (!musicOn || !audioCtx) return;
+    const cfg = ERA_MUSIC[currentMusicEra] || ERA_MUSIC.qinhan;
+    const f = cfg.scale[cfg.melody[musicStep % cfg.melody.length]];
+    cfg.play(audioCtx, audioCtx.currentTime, f, musicStep);
+    musicStep++;
+    musicTimer = setTimeout(scheduleMusicNote, cfg.tempo);
+  }
+
+  function updateMusicLabel() {
+    const bm = document.getElementById('btn-music');
+    if (!bm) return;
+    if (musicOn) {
+      bm.textContent = `♫ ${ERA_MUSIC[currentMusicEra].label}`;
+      bm.classList.add('active');
+    } else {
+      bm.textContent = '♫ 音乐';
+      bm.classList.remove('active');
+    }
+  }
+
+  function startMusic() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    stopMusic();
+    musicOn = true;
+    updateMusicLabel();
+    scheduleMusicNote();
+  }
+  function stopMusic() {
+    musicOn = false;
+    if (musicTimer) { clearTimeout(musicTimer); musicTimer = null; }
+    updateMusicLabel();
+  }
+
+  const btnMusic = document.getElementById('btn-music');
+  const btnSfx = document.getElementById('btn-sfx');
+  btnMusic.addEventListener('click', () => {
+    if (musicOn) { stopMusic(); }
+    else { startMusic(); sfxSwitch(); }
+  });
+  btnSfx.addEventListener('click', () => {
+    sfxOn = !sfxOn;
+    btnSfx.classList.toggle('active', sfxOn);
+    btnSfx.textContent = sfxOn ? '🔊 音效' : '🔇 静音';
+    if (sfxOn) sfxSwitch();
+  });
+
+  // ── 左右圆形箭头 ──
+  document.getElementById('arrow-prev').addEventListener('click', () => {
+    cruising = false; updateCruiseBtn();
+    targetFocus = Math.max(0, Math.round(targetFocus) - 1);
+    sfxTick();
+  });
+  document.getElementById('arrow-next').addEventListener('click', () => {
+    cruising = false; updateCruiseBtn();
+    targetFocus = Math.min(visibleOrdered.length - 1, Math.round(targetFocus) + 1);
+    sfxTick();
+  });
+
+  // ── 全屏 · 滑轨渐变辅助逻辑 ──
+  const satRowEl = document.getElementById('sat-row');
+  const satRowWrap = document.getElementById('sat-row-wrap');
+  const sysHintEl = document.getElementById('sys-hint');
+  let sysHintTimer = null;
+
+  function showSysHint(msg) {
+    if (!sysHintEl) return;
+    sysHintEl.textContent = msg;
+    sysHintEl.classList.add('show');
+    clearTimeout(sysHintTimer);
+    sysHintTimer = setTimeout(() => sysHintEl.classList.remove('show'), 2200);
+  }
+
+  function updateSatOverflowHint() {
+    if (!satRowWrap || !satRowEl) return;
+    satRowWrap.classList.toggle('has-overflow', satRowEl.scrollWidth > satRowEl.clientWidth + 16);
+  }
+  window.addEventListener('resize', updateSatOverflowHint);
+
+  // 底部朝代栏左右淡出渐变
+  const eraWrapEl = document.getElementById('era-wrap');
+  const eraBarEl = document.getElementById('era-bar');
+  function updateEraFade() {
+    if (!eraWrapEl || !eraBarEl) return;
+    eraWrapEl.classList.toggle('fade-left', eraBarEl.scrollLeft > 8);
+    eraWrapEl.classList.toggle('fade-right', eraBarEl.scrollLeft + eraBarEl.clientWidth < eraBarEl.scrollWidth - 8);
+  }
+  if (eraBarEl) {
+    eraBarEl.addEventListener('scroll', updateEraFade, { passive: true });
+    window.addEventListener('resize', updateEraFade);
+    setTimeout(updateEraFade, 200);
+  }
+
+  // 全屏按钮
+  const fsBtn = document.getElementById('btn-fullscreen');
+  function syncFsBtn() {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    fsBtn.classList.toggle('active', isFs);
+    fsBtn.textContent = isFs ? '✕ 退出全屏' : '⛶ 全屏';
+  }
+  document.addEventListener('fullscreenchange', syncFsBtn);
+  document.addEventListener('webkitfullscreenchange', syncFsBtn);
+  fsBtn.addEventListener('click', () => {
+    sfxTick();
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!isFs) {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) {
+        Promise.resolve(req.call(el)).catch(() => showSysHint('当前预览窗限制全屏，可下载后用浏览器全屏打开'));
+      } else {
+        showSysHint('当前环境不支持全屏 API');
+      }
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+    }
+  });
+
+  // ── 精细朝代按钮跳转与高亮 ──
+  const eraButtons = Array.from(document.querySelectorAll('.era-btn'));
+  function jumpToNodeId(nid, openIt = false) {
+    cruising = false; updateCruiseBtn();
+    const target = nodeMap[nid];
+    if (!target) return;
+    if (!target.visible) {
+      document.querySelectorAll('#strand-bar .chip-btn').forEach(b => b.classList.toggle('active', b.dataset.strand === 'all'));
+      applyLayout('all', false);
+    }
+    targetFocus = target.ordIdx;
+    sfxSwitch();
+    if (openIt) selectNode(target);
+  }
+  eraButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      jumpToNodeId(btn.dataset.eraNode, false);
+    });
+  });
+
+  function syncActiveEraBtn() {
+    if (!visibleOrdered.length) return;
+    const cur = visibleOrdered[Math.max(0, Math.min(visibleOrdered.length - 1, Math.round(focusPos)))];
+    if (!cur) return;
+    eraButtons.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.eraNode === cur.id);
+    });
+    const nextEra = getEraMusicKey(cur.id);
+    if (nextEra !== currentMusicEra) {
+      currentMusicEra = nextEra;
+      musicStep = 0;
+      if (musicOn) updateMusicLabel();
+    }
+  }
+
+  // ── 搜索与总表弹层 ──
+  const searchModal = document.getElementById('search-modal');
+  const searchInput = document.getElementById('search-input');
+  const searchResults = document.getElementById('search-results');
+  const tableModal = document.getElementById('table-modal');
+  const tableList = document.getElementById('table-list');
+
+  function renderSearch(q) {
+    const kw = (q || '').trim().toLowerCase();
+    const hits = NODES.filter(n => {
+      if (!kw) return true;
+      const secs = (NODE_SECTIONS[n.id] || []).map(([h, items]) => h + ' ' + items.join(' ')).join(' ');
+      return (n.title + ' ' + n.time + ' ' + n.role + ' ' + n.summary + ' ' + secs).toLowerCase().includes(kw);
+    });
+    searchResults.innerHTML = hits.length
+      ? hits.map(n => `<button class="modal-item" data-jump-id="${n.id}"><div class="mi-top"><span>${n.role}</span><span>${n.time}</span></div><div class="mi-title">${n.title}</div><div class="mi-sub">${n.summary}</div></button>`).join('')
+      : '<p style="color:var(--muted);text-align:center;padding:18px;">未找到相关知识点</p>';
+    searchResults.querySelectorAll('[data-jump-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        searchModal.classList.remove('open');
+        jumpToNodeId(el.dataset.jumpId, true);
+      });
+    });
+  }
+
+  document.getElementById('btn-search').addEventListener('click', () => {
+    sfxSwitch();
+    searchModal.classList.add('open');
+    renderSearch(searchInput.value);
+    setTimeout(() => searchInput.focus(), 60);
+  });
+  document.getElementById('search-close').addEventListener('click', () => { searchModal.classList.remove('open'); sfxClose(); });
+  searchModal.addEventListener('click', (e) => { if (e.target === searchModal) { searchModal.classList.remove('open'); sfxClose(); } });
+  searchInput.addEventListener('input', () => renderSearch(searchInput.value));
+
+  document.getElementById('btn-table').addEventListener('click', () => {
+    sfxSwitch();
+    const allSorted = [...NODES].sort((a, b) => a.allZ - b.allZ);
+    tableList.innerHTML = allSorted.map((n, i) =>
+      `<button class="modal-item" data-jump-id="${n.id}"><div class="mi-top"><span>${String(i + 1).padStart(2, '0')} · ${n.role}</span><span>${n.time}</span></div><div class="mi-title">${n.title}</div><div class="mi-sub">${n.summary}</div></button>`
+    ).join('');
+    tableList.querySelectorAll('[data-jump-id]').forEach(el => {
+      el.addEventListener('click', () => {
+        tableModal.classList.remove('open');
+        jumpToNodeId(el.dataset.jumpId, true);
+      });
+    });
+    tableModal.classList.add('open');
+  });
+  document.getElementById('table-close').addEventListener('click', () => { tableModal.classList.remove('open'); sfxClose(); });
+  tableModal.addEventListener('click', (e) => { if (e.target === tableModal) { tableModal.classList.remove('open'); sfxClose(); } });
+
+
+  // 初始化
+  applyLayout('all', true);
+
+  let raf = null;
+  function loop() {
+    if (cruising && visibleOrdered.length > 1) {
+      targetFocus += 0.008;
+      if (targetFocus > visibleOrdered.length - 1) targetFocus = 0;
+    }
+    focusPos += (targetFocus - focusPos) * 0.1;
+    yaw += (targetYaw - yaw) * 0.08;
+    pitch += (targetPitch - pitch) * 0.08;
+    if (document.activeElement !== slider && visibleOrdered.length > 1) {
+      slider.value = Math.round((focusPos / (visibleOrdered.length - 1)) * 1000);
+    }
+    draw();
+    syncActiveEraBtn();
+    raf = requestAnimationFrame(loop);
+  }
+  if (raf) cancelAnimationFrame(raf);
+  loop();
+})();
+</script>
+</body>
+</html>
